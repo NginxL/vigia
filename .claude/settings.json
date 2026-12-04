@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run verificar)",
+      "Bash(npm test)",
+      "Bash(npm run build)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "WebFetch(domain:www.datos.gov.co)",
+      "WebFetch(domain:www.invima.gov.co)"
+    ],
+    "ask": [
+      "Bash(git push:*)",
+      "Bash(gh repo:*)",
+      "Bash(npm install:*)"
+    ],
+    "deny": [
+      "Bash(npm publish*)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n *)",
+      "Bash(git commit * -n *)",
+      "Bash(git push *--no-verify*)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git -c core.hooksPath*)",
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}

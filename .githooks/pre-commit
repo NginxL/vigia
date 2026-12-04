@@ -1,0 +1,18 @@
+#!/bin/sh
+# Revisa el contenido preparado y que el correo del commit sea el noreply de GitHub.
+raiz=$(git rev-parse --show-toplevel) || exit 1
+cd "$raiz" || exit 1
+
+for rol in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+  correo=$(git var "$rol" | sed -n 's/.*<\(.*\)>.*/\1/p')
+  case "$correo" in
+    *@users.noreply.github.com) ;;
+    *)
+      echo "Commit bloqueado: el correo de git configurado no es un noreply de GitHub (users.noreply.github.com)." >&2
+      echo "Configúralo con: git config user.email <id>+<usuario>@users.noreply.github.com" >&2
+      exit 1
+      ;;
+  esac
+done
+
+node tools/privacidad.mjs --preparado

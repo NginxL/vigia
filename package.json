@@ -1,0 +1,40 @@
+{
+  "name": "vigia-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Servidor MCP abierto para consultar registros sanitarios públicos del INVIMA (Colombia). No oficial.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "vigia-mcp": "dist/mcp/servidor.js"
+  },
+  "exports": {
+    "./core": {
+      "types": "./dist/core/index.d.ts",
+      "default": "./dist/core/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test test/*.test.ts",
+    "privacidad": "node tools/privacidad.mjs",
+    "verificar": "npm run privacidad && npm run typecheck && npm run build && npm test",
+    "ganchos": "git config core.hooksPath .githooks"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

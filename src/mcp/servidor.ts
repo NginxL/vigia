@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { DESCRIPCION, ejecutar, esquemaEntrada, NOMBRE } from "./herramienta.js";
+
+export function crearServidor(): McpServer {
+  const servidor = new McpServer({ name: "vigia-mcp", version: "0.0.0" }, { capabilities: { tools: {} } });
+  servidor.registerTool(
+    NOMBRE,
+    {
+      title: "Buscar registro sanitario",
+      description: DESCRIPCION,
+      inputSchema: esquemaEntrada,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async (entrada) => {
+      const r = await ejecutar(entrada);
+      return { content: [{ type: "text" as const, text: r.texto }], isError: r.esError };
+    },
+  );
+  return servidor;
+}
+
+serveStdio(() => crearServidor(), {
+  onerror: () => console.error("Error de transporte MCP"),
+});
+console.error("vigia-mcp listo (stdio)");

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Revisa lo alcanzable desde las referencias que git va a subir (las recibe por stdin).
+raiz=$(git rev-parse --show-toplevel) || exit 1
+cd "$raiz" || exit 1
+node tools/privacidad.mjs --historial --desde-stdin

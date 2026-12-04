@@ -1,0 +1,26 @@
+# Privado: nunca se publica
+privado/
+CLAUDE.local.md
+.claude/settings.local.json
+.claude/worktrees/
+.env
+.env.*
+*.pem
+*.key
+*.sql
+*.cnf
+
+# Datos descargados y resultados
+datos/
+*.xlsx
+*.xls
+*.csv
+*.zip
+*.log
+
+# Generado
+node_modules/
+dist/
+coverage/
+*.tgz
+.DS_Store
