@@ -1,0 +1,27 @@
+name: Resultado raro o equivocado
+description: Vigía respondió algo que no coincide con lo que esperabas
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: No pegues datos de pacientes, clientes, inventarios ni seriales. El número de registro sanitario es público y sí se puede compartir.
+  - type: input
+    id: registro
+    attributes:
+      label: Número de registro
+      placeholder: INVIMA 2019EBC-0020491
+    validations:
+      required: true
+  - type: textarea
+    id: respuesta
+    attributes:
+      label: Qué respondió Vigía
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Qué esperabas y dónde lo viste
+      description: Si puedes, incluye el enlace oficial.
+    validations:
+      required: true

@@ -1,0 +1,16 @@
+name: Propuesta
+description: Una herramienta, una fuente de datos o una mejora
+labels: [enhancement]
+body:
+  - type: textarea
+    id: pregunta
+    attributes:
+      label: Qué pregunta real respondería
+      placeholder: "Por ejemplo: ¿qué alertas sanitarias tiene esta marca?"
+    validations:
+      required: true
+  - type: textarea
+    id: fuente
+    attributes:
+      label: Fuente oficial
+      description: Enlace a los datos o a la norma, si lo conoces.
