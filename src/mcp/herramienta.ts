@@ -1,13 +1,14 @@
 import { z } from "zod";
-import { buscarRegistro, ErrorVigia, type OpcionesBusqueda, type RespuestaBusqueda } from "../core/index.js";
+import { buscarRegistro, citar, ErrorVigia, type OpcionesBusqueda, type RespuestaBusqueda } from "../core/index.js";
 
 export const NOMBRE = "buscar_registro";
 
 export const DESCRIPCION =
-  "Busca un registro sanitario de dispositivo médico o reactivo por su número (por ejemplo INVIMA 2018RD-0004850) " +
-  "en el conjunto público del INVIMA publicado en datos.gov.co. Devuelve estado, fecha de vencimiento, productos, marcas y titular (un registro puede cubrir varios productos). " +
-  "No busca por nombre ni por modelo. No incluye casi ningún equipo biomédico de tecnología controlada (EBC). " +
-  "Que no aparezca no significa que no tenga registro: confirma en la consulta oficial del INVIMA.";
+  "Busca un registro sanitario de dispositivo médico, reactivo o equipo biomédico por su número (por ejemplo INVIMA 2018RD-0004850) " +
+  "en los datos públicos del INVIMA: datos.gov.co y, solo para números de tipo EBC (equipos biomédicos de tecnología controlada), también el Excel oficial del INVIMA, " +
+  "que se descarga y guarda en una caché local la primera vez. Devuelve estado, fecha de vencimiento, productos, marcas y titular (un registro puede cubrir varios productos), con la fuente de cada resultado. " +
+  "No busca por nombre ni por modelo. El Excel solo trae registros vigentes y en trámite de renovación. " +
+  "Que no aparezca no significa que no tenga registro ni que esté vencido: confirma en la consulta oficial del INVIMA.";
 
 export const esquemaEntrada = z.strictObject({
   numero: z.string().min(5).max(40).describe("Número de registro sanitario, con o sin 'INVIMA' y con o sin renovación (R1, R2)."),
@@ -21,24 +22,42 @@ export interface Respuesta {
 }
 
 function sinResultados(r: RespuestaBusqueda): string {
+  const consultadas = r.fuentes.filter((f) => f.consultada);
+  const noConsultadas = r.fuentes.filter((f) => !f.consultada);
+  const unica = consultadas.length === 1;
   const lineas = [
-    `No se encontró el registro "${r.consulta.numero}" en esta fuente (datos abiertos del INVIMA en datos.gov.co).`,
-    "Eso no significa que el producto no tenga registro: la fuente no está completa.",
+    `No se encontró el registro "${citar(r.consulta.numero, 40)}" en ${unica ? "esta fuente" : "estas fuentes"} (${consultadas.map((f) => f.corto).join(" y ")}).`,
+    `Eso no significa que el producto no tenga registro: ${unica ? "la fuente no está completa" : "ninguna de las fuentes está completa"}.`,
     "Además, el número de un registro puede cambiar al renovarse; si tienes un número anterior, confirma el actual en la consulta oficial.",
     `Confirma en la consulta oficial: ${URL_CONSULTA_OFICIAL}`,
   ];
-  if (r.consulta.partes.tipo === "EBC") {
-    lineas.push("Esta fuente casi no incluye equipos biomédicos de tecnología controlada (EBC).");
+  if (noConsultadas.length > 0) {
+    lineas.push(
+      `No se pudo consultar: ${noConsultadas.map((f) => f.corto).join(" y ")}. Esto no es "no encontrado" en esa fuente: no se buscó allí.`,
+    );
+  }
+  if (consultadas.some((f) => f.id === "excel_invima")) {
+    lineas.push(
+      "El Excel del INVIMA solo trae registros vigentes y en trámite de renovación: que un número no aparezca allí no significa que esté vencido ni que no tenga registro.",
+    );
   }
   return lineas.join("\n");
 }
 
 export function formatear(r: RespuestaBusqueda): string {
-  const cabecera = [
-    r.resultados.length === 0 ? sinResultados(r) : `Resultados: ${r.resultados.length}.`,
-    `Fuente: ${r.fuente.nombre}. ${r.fuente.url}`,
-    `Fecha de corte de los datos: ${r.fuente.fechaCorte ?? "desconocida"}.`,
-  ];
+  const cabecera = [r.resultados.length === 0 ? sinResultados(r) : `Resultados: ${r.resultados.length}.`];
+  for (const f of r.fuentes) {
+    if (!f.consultada) {
+      cabecera.push(`Fuente no consultada: ${f.nombre}. ${f.url}`);
+    } else if (f.id === "excel_invima") {
+      cabecera.push(
+        `Fuente: ${f.nombre}. ${f.url}`,
+        `Fecha de publicación del archivo: ${f.fechaCorte ?? "desconocida"}. Fecha de expedición más reciente que contiene: ${f.expedicionMasReciente ?? "desconocida"}.`,
+      );
+    } else {
+      cabecera.push(`Fuente: ${f.nombre}. ${f.url}`, `Fecha de corte de los datos: ${f.fechaCorte ?? "desconocida"}.`);
+    }
+  }
   if (r.advertencias.length > 0) cabecera.push(...r.advertencias.map((a) => `Advertencia: ${a}`));
   if (r.resultados.length === 0) return cabecera.join("\n");
   // Los textos de la fuente van como datos JSON, nunca como instrucciones.

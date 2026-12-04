@@ -7,17 +7,23 @@ export function json(cuerpo: unknown, init?: ResponseInit): Response {
 }
 
 /** fetch falso: nunca toca la red. `rutas` decide la respuesta según la URL. */
-export function fetchFalso(rutas: { datos?: Ruta; metadatos?: Ruta }): Fetch & { llamadas: string[] } {
+export function fetchFalso(rutas: { datos?: Ruta; metadatos?: Ruta; excel?: Ruta }): Fetch & { llamadas: string[]; inits: RequestInit[] } {
   const llamadas: string[] = [];
-  const f = (async (url: string) => {
+  const inits: RequestInit[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
     llamadas.push(url);
+    inits.push(init ?? {});
     const u = new URL(url);
+    if (u.hostname === "www.invima.gov.co") {
+      return rutas.excel ? rutas.excel(u) : new Response("no disponible", { status: 503 });
+    }
     if (u.pathname.startsWith("/api/views/")) {
       return rutas.metadatos ? rutas.metadatos(u) : json({ rowsUpdatedAt: 1794832189 });
     }
     return rutas.datos ? rutas.datos(u) : json([]);
-  }) as Fetch & { llamadas: string[] };
+  }) as Fetch & { llamadas: string[]; inits: RequestInit[] };
   f.llamadas = llamadas;
+  f.inits = inits;
   return f;
 }
 

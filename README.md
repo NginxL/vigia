@@ -6,7 +6,7 @@ Idioma: español | [English](README.en.md)
 
 ## Qué es
 
-Un servidor MCP por stdio con una herramienta, `buscar_registro`, que busca un registro sanitario de dispositivo médico o reactivo por su número (por ejemplo `INVIMA 2018RD-0004850`) en los datos abiertos del INVIMA publicados en datos.gov.co. Responde con estado, fecha de vencimiento, productos, marcas y titular, y siempre cita la fuente y la fecha de corte de los datos.
+Un servidor MCP por stdio con una herramienta, `buscar_registro`, que busca un registro sanitario de dispositivo médico o reactivo por su número (por ejemplo `INVIMA 2018RD-0004850`) en los datos abiertos del INVIMA publicados en datos.gov.co y, para los equipos biomédicos de tecnología controlada (`EBC`), también en el Excel oficial del INVIMA. Responde con estado, fecha de vencimiento, productos, marcas y titular, y siempre cita la fuente y la fecha de corte de los datos.
 
 ## Qué no es
 
@@ -35,14 +35,19 @@ Cambia `/ruta/al/proyecto` por la ruta donde está este código. Para otros clie
 ## Cobertura y límites de los datos
 
 - Fuente: conjunto [`y4qt-w6tk`](https://www.datos.gov.co/d/y4qt-w6tk) de datos.gov.co. Incluye dispositivos médicos y reactivos en todos los estados.
-- Casi no incluye equipos biomédicos de tecnología controlada (`EBC`); esos están en el Excel oficial del INVIMA, que Vigía aún no usa.
+- Los equipos biomédicos de tecnología controlada (`EBC`) casi no están en datos.gov.co. Para esos números Vigía consulta además el [Excel oficial del INVIMA](https://www.invima.gov.co/productos-vigilados/dispositivos-medicos/base-datos-ddmyot), a la vez que datos.gov.co. Los demás tipos nunca lo tocan.
+- El Excel solo trae registros vigentes y en trámite de renovación: que un `EBC` no aparezca allí no significa que esté vencido ni que no tenga registro. Cada resultado dice de qué fuente viene; para el Excel, la fecha de publicación del archivo y la expedición más reciente que contiene. Si un registro sale en las dos fuentes se muestran ambas y se advierte si difieren.
+- Si una de las dos fuentes no responde, se contesta con la otra y se avisa cuál no se consultó; eso no es "no encontrado".
 - Se busca solo por número de registro. La fuente no tiene columna de modelo, así que no se puede buscar por modelo.
 - Estado y fecha de vencimiento pueden contradecirse (hay registros "Vigente" con fecha pasada). Vigía muestra ambos con una advertencia.
 - Las fechas de relleno de la fuente (año 1900 o 3000) se entregan como vacías, con advertencia.
 - Vigía no devuelve nombres de apoderados ni representantes legales.
-- No hay caché: cada consulta va a la fuente. Los detalles medidos están en [docs/FUENTES.md](docs/FUENTES.md).
+- Descarga y caché: la primera consulta `EBC` descarga el Excel (unos 24 MB, solo desde `www.invima.gov.co`), guarda un JSON con los `EBC` (unos 0,7 MB) y borra lo demás; tarda unos segundos y usa unos 370 MB de memoria mientras lee. Después lo revalida cada 7 días. Si el INVIMA no responde usa la copia y lo advierte con su fecha. Datos.gov.co no tiene caché.
+- La caché está en `~/Library/Caches/vigia-mcp` (macOS), `$XDG_CACHE_HOME/vigia-mcp` o `~/.cache/vigia-mcp` (Linux) y `%LOCALAPPDATA%\vigia-mcp` (Windows), con permisos solo del usuario. Para borrarla, elimina esa carpeta; se vuelve a crear sola. El Excel se lee en tu equipo y no se redistribuye.
+- Los detalles medidos están en [docs/FUENTES.md](docs/FUENTES.md).
 
 ## Licencias
 
 - Código: [MIT](LICENSE).
 - Datos: INVIMA, publicados en datos.gov.co bajo [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). La licencia del código no cambia la de los datos.
+- El Excel del INVIMA no indica licencia en su página: Vigía no lo redistribuye, solo lo lee en el equipo de quien lo usa.
