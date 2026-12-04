@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPT = join(RAIZ, "tools", "privacidad.mjs");
-const GANCHOS = join(RAIZ, ".githooks");
+const INSTALADOR = join(RAIZ, "tools", "instalar-ganchos.mjs");
 const temporales: string[] = [];
 after(() => temporales.forEach((d) => rmSync(d, { recursive: true, force: true })));
 
@@ -26,6 +26,10 @@ function git(dir: string, ...args: string[]) {
     encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
   });
+}
+
+function instalar(dir: string) {
+  return spawnSync("node", [INSTALADOR], { cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" } });
 }
 
 function repo(opciones: { terminos?: boolean | string; correo?: string; nombre?: string } = {}): string {
@@ -217,15 +221,13 @@ test("--historial limpio con autor noreply pasa", () => {
 
 test("gancho pre-commit: bloquea correo no noreply y contenido con secretos", () => {
   const malo = repo({ correo: CORREO_REAL });
-  git(malo, "config", "core.hooksPath", GANCHOS);
+  instalar(malo);
   escribir(malo, "a.txt", "uno\n");
   git(malo, "add", "-A");
   assert.throws(() => git(malo, "commit", "-q", "-m", "x"));
 
   const dir = repo();
-  git(dir, "config", "core.hooksPath", GANCHOS);
-  mkdirSync(join(dir, "tools"));
-  copyFileSync(SCRIPT, join(dir, "tools", "privacidad.mjs"));
+  instalar(dir);
   escribir(dir, "a.txt", `${CLAVE_AWS}\n`);
   git(dir, "add", "a.txt");
   assert.throws(() => git(dir, "commit", "-q", "-m", "x"));
@@ -342,4 +344,111 @@ test("pre-push: solo se revisa lo alcanzable desde las referencias enviadas; los
   assert.equal(borrado.codigo, 0);
   const ajena = git(dir, "rev-parse", "ajena").trim();
   assert.equal(correrConEntrada(dir, `refs/heads/ajena ${ajena} refs/heads/ajena ${ceros}\n`, "--historial", "--desde-stdin").codigo, 1);
+});
+
+const MARCA_MALA = "EJECUTADO";
+
+test("instalar: una rama con .githooks y tools/privacidad.mjs maliciosos no ejecuta nada al cambiar de rama, commit ni push", () => {
+  const dir = repo();
+  const remoto = mkdtempSync(join(tmpdir(), "vigia-remoto-"));
+  temporales.push(remoto);
+  git(remoto, "init", "-q", "--bare", "-b", "main");
+  git(dir, "remote", "add", "origen", remoto);
+  git(dir, "config", "core.hooksPath", ".githooks"); // estado antiguo
+  mkdirSync(join(dir, "tools"));
+  copyFileSync(SCRIPT, join(dir, "tools", "privacidad.mjs"));
+  escribir(dir, "a.txt", "uno\n");
+  confirmar(dir);
+  const r = instalar(dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.throws(() => git(dir, "config", "--local", "--get", "core.hooksPath"));
+  git(dir, "checkout", "-q", "-b", "pr");
+  const mal = `#!/bin/sh\ntouch "${join(dir, MARCA_MALA)}"\n`;
+  escribir(dir, ".githooks/post-checkout", mal);
+  chmodSync(join(dir, ".githooks", "post-checkout"), 0o755);
+  writeFileSync(join(dir, "tools", "privacidad.mjs"), `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(dir, MARCA_MALA))}, "x");\n`);
+  confirmar(dir, "rama del PR");
+  git(dir, "checkout", "-q", "main");
+  git(dir, "checkout", "-q", "pr");
+  git(dir, "push", "-q", "origen", "pr");
+  assert.ok(!existsSync(join(dir, MARCA_MALA)), "se ejecutó código de la rama");
+});
+
+test("instalar: no pisa un gancho ajeno, reinstalar los propios funciona y se detiene con otro core.hooksPath", () => {
+  const dir = repo();
+  const ganchos = join(dir, ".git", "hooks");
+  writeFileSync(join(ganchos, "pre-push"), "#!/bin/sh\nexit 0\n");
+  const r = instalar(dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pre-push/);
+  assert.ok(!existsSync(join(ganchos, "pre-commit")));
+  rmSync(join(ganchos, "pre-push"));
+  assert.equal(instalar(dir).status, 0);
+  assert.equal(instalar(dir).status, 0);
+  git(dir, "config", "core.hooksPath", "otra");
+  const o = instalar(dir);
+  assert.equal(o.status, 1);
+  assert.match(o.stderr, /otra/);
+  assert.equal(git(dir, "config", "--local", "--get", "core.hooksPath").trim(), "otra");
+});
+
+test("ganchos instalados bloquean si falta la copia de privacidad.mjs", () => {
+  const dir = repo();
+  instalar(dir);
+  rmSync(join(dir, ".git", "hooks", "privacidad.mjs"));
+  escribir(dir, "a.txt", "uno\n");
+  git(dir, "add", "-A");
+  assert.throws(() => git(dir, "commit", "-q", "-m", "x"));
+});
+
+function confirmarComo(dir: string, mensaje: string, autor: string, committer: string) {
+  git(dir, "add", "-A");
+  execFileSync("git", ["commit", "-q", "-n", "-m", mensaje], {
+    cwd: dir,
+    env: {
+      ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null",
+      GIT_AUTHOR_EMAIL: autor, GIT_AUTHOR_NAME: "Otra",
+      GIT_COMMITTER_EMAIL: committer, GIT_COMMITTER_NAME: "Otra",
+    },
+  });
+}
+
+function pushConGanchos(dir: string) {
+  return spawnSync("git", ["push", "-q", "origen", "main"], {
+    cwd: dir, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+  });
+}
+
+test("pre-push: commit ajeno con correo normal no bloquea; commit propio nuevo con correo privado sí", () => {
+  const dir = repo();
+  instalar(dir);
+  const remoto = mkdtempSync(join(tmpdir(), "vigia-remoto-"));
+  temporales.push(remoto);
+  git(remoto, "init", "-q", "--bare", "-b", "main");
+  git(dir, "remote", "add", "origen", remoto);
+  escribir(dir, "a.txt", "uno\n");
+  confirmar(dir);
+  // Externo: autor con correo normal y committer de GitHub (como una integración desde la web).
+  escribir(dir, "b.txt", "dos\n");
+  confirmarComo(dir, `externo\n\nCo-authored-by: Otra <${CORREO_REAL}>`, CORREO_REAL, "noreply@github.com");
+  const ok = pushConGanchos(dir);
+  assert.equal(ok.status, 0, ok.stderr);
+  // Propio: committer es el usuario configurado y el autor tiene correo privado.
+  escribir(dir, "c.txt", "tres\n");
+  confirmarComo(dir, "propio", CORREO_REAL, "1+prueba@users.noreply.github.com");
+  const mal = pushConGanchos(dir);
+  assert.notEqual(mal.status, 0);
+  assert.match(mal.stderr, /correo de autor/);
+});
+
+test("pre-push: un commit propio nuevo con committer privado sigue bloqueándose", () => {
+  const dir = repo();
+  instalar(dir);
+  const remoto = mkdtempSync(join(tmpdir(), "vigia-remoto-"));
+  temporales.push(remoto);
+  git(remoto, "init", "-q", "--bare", "-b", "main");
+  git(dir, "remote", "add", "origen", remoto);
+  escribir(dir, "a.txt", "uno\n");
+  confirmarComo(dir, "propio", CORREO_REAL, CORREO_REAL);
+  assert.notEqual(pushConGanchos(dir).status, 0);
 });

@@ -23,6 +23,8 @@ Early version (0.0.0). One tool only, and not yet published on npm: install it f
 Requires Node 20 or later.
 
 ```sh
+git clone https://github.com/hiperjov60/vigia.git
+cd vigia
 npm ci
 npm run build
 claude mcp add vigia -- node /path/to/project/dist/mcp/servidor.js

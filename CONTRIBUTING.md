@@ -15,7 +15,7 @@ Requiere Node 20 o superior.
 
 ```sh
 npm ci
-npm run ganchos    # activa las revisiones de git (opcional, recomendado)
+npm run ganchos    # instala las revisiones de git en .git/hooks (opcional, recomendado)
 npm run verificar  # privacidad, tipos, compilación y pruebas
 ```
 
@@ -26,4 +26,5 @@ npm run verificar  # privacidad, tipos, compilación y pruebas
 - Cada respuesta cita su fuente y la fecha de corte.
 - Las pruebas no usan la red y llevan datos de ejemplo inventados.
 - Un tema por cambio. El código, los nombres y los comentarios van en español.
+- Los ganchos se copian a `.git/hooks` y no leen nada del árbol de trabajo. Vuelve a correr `npm run ganchos` cuando cambien `tools/ganchos/` o `tools/privacidad.mjs`. No uses `core.hooksPath` hacia una carpeta del repositorio.
 - Los ganchos usan el correo noreply de GitHub; configúralo con `git config user.email`.

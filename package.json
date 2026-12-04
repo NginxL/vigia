@@ -26,7 +26,7 @@
     "test": "node --import tsx --test test/*.test.ts",
     "privacidad": "node tools/privacidad.mjs",
     "verificar": "npm run privacidad && npm run typecheck && npm run build && npm test",
-    "ganchos": "git config core.hooksPath .githooks"
+    "ganchos": "node tools/instalar-ganchos.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "^2.4.0",

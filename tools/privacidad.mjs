@@ -349,8 +349,8 @@ function modoPreparado() {
   return null;
 }
 
-function revisarMensaje(donde, texto) {
-  for (const h of revisarTexto(texto, false, { omitirCorreosEnTrailers: sinAutores })) reportar(donde, h.linea, h.tipo);
+function revisarMensaje(donde, texto, omitirTrailers = sinAutores) {
+  for (const h of revisarTexto(texto, false, { omitirCorreosEnTrailers: omitirTrailers })) reportar(donde, h.linea, h.tipo);
 }
 
 const CERO = /^0+$/;
@@ -471,16 +471,30 @@ function modoHistorial() {
     }
   }
 
+  // En pre-push, los datos de autor y los correos de Signed-off-by y Co-authored-by solo se exigen
+  // en commits propios: nuevos (fuera de toda referencia remota) y con committer igual al usuario configurado.
+  // El correo y nombre del committer se revisan siempre, así que un commit propio con correo privado no se escapa.
+  let nuevos = null;
+  let yo = "";
+  if (desdeStdin) {
+    nuevos = new Set(git(["rev-list", ...puntas, "--not", "--remotes"]).toString().split("\n").filter(Boolean));
+    try {
+      yo = (/<([^>]*)>/.exec(git(["var", "GIT_COMMITTER_IDENT"]).toString())?.[1] ?? "").toLowerCase();
+    } catch {
+      yo = "";
+    }
+  }
   const commits = git(["log", ...puntas, "--format=%H%x1f%an%x1f%ae%x1f%cn%x1f%ce%x1f%B%x1e"]).toString().split("\x1e");
   for (const c of commits) {
     const [hash, nombreAutor, autor, nombreCommitter, committer, mensaje] = c.replace(/^\s+/, "").split("\x1f");
     if (!hash) continue;
     const donde = `commit ${hash.slice(0, 7)}`;
-    revisarMensaje(donde, mensaje ?? "");
+    const propio = nuevos === null || (nuevos.has(hash) && (yo === "" || (committer ?? "").toLowerCase() === yo));
+    revisarMensaje(donde, mensaje ?? "", sinAutores || !propio);
     if (!sinAutores) {
-      if (autor && !correoPermitido(autor)) reportar(donde, 0, "correo de autor");
+      if (propio && autor && !correoPermitido(autor)) reportar(donde, 0, "correo de autor");
       if (committer && !correoPermitido(committer)) reportar(donde, 0, "correo de committer");
-      if (nombreAutor && tieneTermino(nombreAutor)) reportar(donde, 0, "término privado en el nombre de autor");
+      if (propio && nombreAutor && tieneTermino(nombreAutor)) reportar(donde, 0, "término privado en el nombre de autor");
       if (nombreCommitter && tieneTermino(nombreCommitter)) reportar(donde, 0, "término privado en el nombre de committer");
     }
   }

@@ -191,3 +191,29 @@ test("advierte cuando las filas de un registro difieren en otros campos", async 
   const x = (await buscarRegistro("2099DM-1234", { fetch: f, hoy: HOY })).resultados[0]!;
   assert.match(x.advertencias[0]!, /nivel de riesgo/);
 });
+
+test("en trámite de renovación con fecha pasada advierte sin afirmar vigencia ni vencimiento", async () => {
+  const f = fetchFalso({ datos: () => json([fila({ estado_registro: "En tramite renov", fecha_vencimiento: "2020-05-01T00:00:00.000" })]) });
+  const x = (await buscarRegistro("2099DM-1234", { fetch: f, hoy: HOY })).resultados[0]!;
+  assert.equal(x.advertencias.length, 1);
+  assert.match(x.advertencias[0]!, /ya pasó/);
+  assert.match(x.advertencias[0]!, /fuente oficial/);
+  assert.doesNotMatch(x.advertencias[0]!, /está vigente\.|está vencido\./);
+});
+
+test("en trámite de renovación con fecha futura no advierte", async () => {
+  const f = fetchFalso({ datos: () => json([fila({ estado_registro: "En tramite renov" })]) });
+  const x = (await buscarRegistro("2099DM-1234", { fetch: f, hoy: HOY })).resultados[0]!;
+  assert.ok(!x.advertencias.some((a) => a.includes("ya pasó")));
+});
+
+test("una renovación buscada que no existe menciona los números con otra renovación sin decir que son el mismo", async () => {
+  const f = fetchFalso({ datos: () => json([fila({ registro_sanitario: "INVIMA 2099DM-0001234" }), fila({ registro_sanitario: "INVIMA 2099DM-0001235" })]) });
+  const r = await buscarRegistro("2099DM-1234 R1", { fetch: f, hoy: HOY });
+  assert.equal(r.resultados.length, 0);
+  const a = r.advertencias.find((x) => x.includes("otra renovación"));
+  assert.ok(a);
+  assert.ok(a.includes("INVIMA 2099DM-0001234"));
+  assert.ok(!a.includes("0001235"));
+  assert.match(a, /No se afirma que sean el mismo/);
+});

@@ -68,6 +68,13 @@ function esVigente(estado: string | null): boolean | null {
   return estado.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase() === "vigente";
 }
 
+function enTramiteDeRenovacion(estado: string | null): boolean {
+  if (estado === null) return false;
+  return estado.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase().startsWith("en tramite renov");
+}
+
+const MAX_OTRAS_RENOVACIONES = 10;
+
 export async function buscarRegistro(numero: string, opciones: OpcionesBusqueda = {}): Promise<RespuestaBusqueda> {
   const partes = analizarRegistro(numero);
   if (!partes) {
@@ -95,6 +102,7 @@ export async function buscarRegistro(numero: string, opciones: OpcionesBusqueda 
   }
 
   const exactos: string[] = [];
+  const otrasRenovaciones: string[] = [];
   let sinAnalizar = 0;
   for (const c of candidatos) {
     const reg = valor(c.registro_sanitario);
@@ -103,7 +111,10 @@ export async function buscarRegistro(numero: string, opciones: OpcionesBusqueda 
       sinAnalizar++;
       continue;
     }
-    if (!igualesPartes(p, partes, partes.renovacion === null)) continue;
+    if (!igualesPartes(p, partes, partes.renovacion === null)) {
+      if (igualesPartes(p, partes, true) && !otrasRenovaciones.includes(reg)) otrasRenovaciones.push(reg);
+      continue;
+    }
     try {
       escaparSoql(reg);
       if (!exactos.includes(reg)) exactos.push(reg);
@@ -114,6 +125,15 @@ export async function buscarRegistro(numero: string, opciones: OpcionesBusqueda 
   if (sinAnalizar > 0) {
     advertencias.push(
       `${sinAnalizar} número(s) candidato(s) de la fuente tenían un formato no reconocido y se omitieron; podrían corresponder a lo buscado.`,
+    );
+  }
+
+  if (otrasRenovaciones.length > 0) {
+    const mostrados = otrasRenovaciones.slice(0, MAX_OTRAS_RENOVACIONES);
+    const resto = otrasRenovaciones.length - mostrados.length;
+    advertencias.push(
+      `La fuente tiene registros con el mismo año, tipo y consecutivo pero otra renovación: ${mostrados.join(", ")}${resto > 0 ? ` y ${resto} más` : ""}. ` +
+        `No se afirma que sean el mismo registro que ${numero.trim()}; confirma en la consulta oficial del INVIMA: ${URL_CONSULTA_OFICIAL}`,
     );
   }
 
@@ -173,6 +193,11 @@ export async function buscarRegistro(numero: string, opciones: OpcionesBusqueda 
     if (vigente === false && fecha.fecha !== null && fecha.fecha >= hoy) {
       adv.push(
         `El estado es "${estado}" aunque la fecha de vencimiento (${fecha.fecha}) es futura. La fecha sola no indica vigencia: el estado manda.`,
+      );
+    }
+    if (enTramiteDeRenovacion(estado) && fecha.fecha !== null && fecha.fecha < hoy) {
+      adv.push(
+        `La fecha de vencimiento (${fecha.fecha}) ya pasó y la fuente muestra el estado "${estado}". No se afirma si está vigente o vencido; consulta la fuente oficial del INVIMA: ${URL_CONSULTA_OFICIAL}`,
       );
     }
     const riesgo = valor(primera.nivel_riesgo);

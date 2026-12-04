@@ -1,0 +1,12 @@
+#!/bin/sh
+# vigia-gancho (instalado por tools/instalar-ganchos.mjs; reinstalar si cambia)
+# Revisa lo alcanzable desde las referencias que git va a subir (las recibe por stdin).
+# Ejecuta la copia de privacidad.mjs que vive junto a este gancho, nunca la del árbol de trabajo.
+dir=$(cd "$(dirname "$0")" && pwd) || exit 1
+raiz=$(git rev-parse --show-toplevel) || exit 1
+cd "$raiz" || exit 1
+if [ ! -f "$dir/privacidad.mjs" ]; then
+  echo "Push bloqueado: falta $dir/privacidad.mjs. Reinstala los ganchos con: npm run ganchos" >&2
+  exit 1
+fi
+node "$dir/privacidad.mjs" --historial --desde-stdin

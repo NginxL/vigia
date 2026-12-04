@@ -23,6 +23,8 @@ Versión temprana (0.0.0). Tiene una sola herramienta y todavía no está public
 Requiere Node 20 o superior.
 
 ```sh
+git clone https://github.com/hiperjov60/vigia.git
+cd vigia
 npm ci
 npm run build
 claude mcp add vigia -- node /ruta/al/proyecto/dist/mcp/servidor.js
